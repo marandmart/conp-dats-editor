@@ -132,34 +132,6 @@ describe('DatsEditorForm embeddable props', () => {
     expect(clickSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('fires onChange after edits with debounce', async () => {
-    jest.useFakeTimers()
-    const onChange = jest.fn()
-
-    render(
-      <DatsEditorForm onChange={onChange} validationSchema={defaultSchema} />
-    )
-
-    const titleInput = screen.getByTestId('title')
-
-    await act(async () => {
-      fireEvent.change(titleInput, { target: { value: 'Auto Saved Title' } })
-    })
-
-    act(() => {
-      jest.advanceTimersByTime(1000)
-    })
-    expect(onChange).not.toHaveBeenCalled()
-
-    act(() => {
-      jest.advanceTimersByTime(600)
-    })
-    expect(onChange).toHaveBeenCalledTimes(1)
-    expect(onChange).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Auto Saved Title' })
-    )
-  })
-
   it('renders and triggers Publish on final steps when onPublish is provided and hides it when omitted', async () => {
     const onPublish = jest.fn()
 
@@ -238,15 +210,12 @@ describe('DatsEditorForm embeddable props', () => {
     expect(screen.queryByText('Save a draft')).toBeNull()
   })
 
-  it('exposes latest converted DATS JSON immediately via datsGetterRef without waiting for debounce', async () => {
-    jest.useFakeTimers()
-    const onChange = jest.fn()
+  it('exposes latest converted DATS JSON immediately via datsGetterRef', async () => {
     const datsGetterRef = React.createRef()
 
     const { unmount } = render(
       <DatsEditorForm
         datsGetterRef={datsGetterRef}
-        onChange={onChange}
         validationSchema={defaultSchema}
       />
     )
@@ -256,7 +225,6 @@ describe('DatsEditorForm embeddable props', () => {
       fireEvent.change(titleInput, { target: { value: 'Immediate Sync Title' } })
     })
 
-    expect(onChange).not.toHaveBeenCalled()
     expect(typeof datsGetterRef.current).toBe('function')
     expect(datsGetterRef.current()).toEqual(
       expect.objectContaining({ title: 'Immediate Sync Title' })

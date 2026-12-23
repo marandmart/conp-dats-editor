@@ -1,7 +1,7 @@
 /* eslint max-lines: "off" */
 
 import React from 'react'
-import { Formik, Form, useFormikContext } from 'formik'
+import { Formik, Form } from 'formik'
 import {
   Grid,
   Stepper,
@@ -129,45 +129,6 @@ function toDatsJson(values) {
   return new FormToDats(cloneValues(values)).getJson()
 }
 
-function FormChangeObserver({ onChange, datsGetterRef, debounceMs = 1500 }) {
-  const { values, dirty } = useFormikContext()
-  const onChangeRef = React.useRef(onChange)
-  const valuesRef = React.useRef(values)
-  valuesRef.current = values
-
-  React.useEffect(() => {
-    onChangeRef.current = onChange
-  }, [onChange])
-
-  React.useEffect(() => {
-    if (!datsGetterRef) {
-      return undefined
-    }
-    datsGetterRef.current = () => toDatsJson(valuesRef.current)
-    return () => {
-      datsGetterRef.current = null
-    }
-  }, [datsGetterRef])
-
-  React.useEffect(() => {
-    if (!onChangeRef.current || !dirty) {
-      return undefined
-    }
-    const timer = setTimeout(() => {
-      if (onChangeRef.current) {
-        try {
-          onChangeRef.current(toDatsJson(values))
-        } catch (err) {
-          console.error('Failed to serialize DATS on change:', err)
-        }
-      }
-    }, debounceMs)
-    return () => clearTimeout(timer)
-  }, [values, dirty, debounceMs])
-
-  return null
-}
-
 function renderStep(
   step,
   classes,
@@ -243,7 +204,6 @@ export function DatsEditorForm(props) {
     initialActiveStep,
     initialDats,
     initialReadme,
-    onChange,
     onBlur,
     onSaveDraft,
     onPublish,
@@ -269,6 +229,16 @@ export function DatsEditorForm(props) {
   React.useEffect(() => {
     onBlurRef.current = onBlur
   }, [onBlur])
+
+  React.useEffect(() => {
+    if (!datsGetterRef) {
+      return undefined
+    }
+    datsGetterRef.current = () => toDatsJson(latestValuesRef.current)
+    return () => {
+      datsGetterRef.current = null
+    }
+  }, [datsGetterRef])
 
   React.useEffect(() => {
     return () => {
@@ -649,12 +619,6 @@ export function DatsEditorForm(props) {
               latestValuesRef.current = values
               return (
               <Form onBlur={onBlur ? handleFormBlur : undefined}>
-                {(onChange || datsGetterRef) && (
-                  <FormChangeObserver
-                    datsGetterRef={datsGetterRef}
-                    onChange={onChange}
-                  />
-                )}
                 {shouldShowUploader(activeStep) ? (
                   <React.Fragment>
                     {!hideUploader && (
