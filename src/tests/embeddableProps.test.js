@@ -9,6 +9,9 @@ import {
 } from '@testing-library/react'
 import '@testing-library/jest-dom/extend-expect'
 import { DatsEditorForm } from '..'
+import FormToDats from '../model/formToDats'
+import DatsToForm from '../model/datsToForm'
+import { defaultDatsValues } from '../model/datsSpec'
 import { defaultSchema } from './schemas/defaultSchema'
 
 const sampleDats = {
@@ -261,5 +264,104 @@ describe('DatsEditorForm embeddable props', () => {
 
     unmount()
     expect(datsGetterRef.current).toBeNull()
+  })
+
+  it('fires onBlur with converted DATS JSON when a field loses focus', async () => {
+    const onBlur = jest.fn()
+
+    render(<DatsEditorForm onBlur={onBlur} validationSchema={defaultSchema} />)
+
+    const titleInput = await screen.findByTestId('title')
+    fireEvent.change(titleInput, { target: { value: 'Blur Saved Title' } })
+    fireEvent.blur(titleInput)
+
+    await waitFor(() => {
+      expect(onBlur).toHaveBeenCalledTimes(1)
+      expect(onBlur).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Blur Saved Title' })
+      )
+    })
+  })
+
+  it('hides uploader when hideUploader is true and shows it by default', () => {
+    const { unmount } = render(
+      <DatsEditorForm validationSchema={defaultSchema} />
+    )
+    expect(
+      screen.getByText('Upload your DATS.json file here')
+    ).toBeInTheDocument()
+    unmount()
+
+    render(<DatsEditorForm hideUploader validationSchema={defaultSchema} />)
+    expect(screen.queryByText('Upload your DATS.json file here')).toBeNull()
+  })
+})
+
+describe('partial-draft FormToDats and DatsToForm round-trip', () => {
+  it('FormToDats skips incomplete/null/invalid dates without throwing and formats valid dates', () => {
+    const values = JSON.parse(JSON.stringify(defaultDatsValues))
+    values.dates = [
+      { date: null, description: 'creation' },
+      { date: '', description: '' },
+      { date: new Date('invalid'), description: 'bad' },
+      { date: '2024-06-15', description: 'Release Date' },
+      { date: new Date(2025, 0, 10), description: 'Update' }
+    ]
+
+    const dats = new FormToDats(values).getJson()
+    expect(dats.dates).toEqual([
+      { date: '2024-06-15 00:00:00', type: { value: 'release date' } },
+      { date: '2025-01-10 00:00:00', type: { value: 'update' } }
+    ])
+  })
+
+  it('round-trips an empty/partial draft cleanly without phantom defaults or undefined strings', () => {
+    const partial = JSON.parse(JSON.stringify(defaultDatsValues))
+    partial.title = 'Partial Draft'
+
+    const firstDats = new FormToDats(partial).getJson()
+    const serialized = JSON.parse(JSON.stringify(firstDats))
+
+    expect(
+      serialized.extraProperties.find((p) => p.category === 'contact')
+    ).toBeUndefined()
+    expect(JSON.stringify(serialized)).not.toContain('undefined, undefined')
+
+    const reloadedForm = new DatsToForm(serialized).getJson()
+    expect(reloadedForm.contact).toEqual({ name: '', email: '' })
+    expect(reloadedForm.access.landingPage).toBe('')
+
+    const secondDats = new FormToDats(
+      JSON.parse(JSON.stringify(reloadedForm))
+    ).getJson()
+    expect(secondDats.distributions[0].access.landingPage).toBe('')
+    expect(
+      secondDats.extraProperties.find((p) => p.category === 'contact')
+    ).toBeUndefined()
+    expect(JSON.stringify(secondDats)).not.toContain('undefined, undefined')
+  })
+
+  it('DatsToForm handles empty/null dates and primaryPublications dates safely', () => {
+    const datsWithEmptyDates = {
+      title: 'Dates Draft',
+      dates: [{ date: null, type: { value: '' } }, { date: '' }],
+      primaryPublications: [
+        {
+          title: 'Paper',
+          authors: [],
+          dates: [{ date: null }, { date: '' }, { date: '2023-05-01' }],
+          identifier: { identifier: '', identifierSource: '' }
+        }
+      ]
+    }
+
+    const form = new DatsToForm(datsWithEmptyDates).getJson()
+    expect(form.dates[0].date).toBeNull()
+    expect(form.dates[1].date).toBeNull()
+    expect(form.primaryPublications[0].dates).toEqual([
+      { date: '' },
+      { date: '' },
+      { date: '2023' }
+    ])
   })
 })

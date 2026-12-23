@@ -29,14 +29,31 @@ class FormToDats {
       title: this.data.title,
       description: this.data.description,
       identifier: this.data.identifier,
-      dates: this.data.dates.map((date) => {
-        return {
-          date: `${format(date.date, 'yyyy-MM-dd')} 00:00:00`,
-          type: {
-            value: (date.description || '').toLowerCase()
+      dates: (this.data.dates || []).reduce((acc, date) => {
+        if (!date || !date.date) {
+          return acc
+        }
+        let parsedDate = null
+        if (date.date instanceof Date) {
+          parsedDate = date.date
+        } else if (typeof date.date === 'string') {
+          const trimmed = date.date.trim()
+          if (trimmed) {
+            parsedDate = /^\d{4}-\d{2}-\d{2}/.test(trimmed)
+              ? parseISO(trimmed.slice(0, 10))
+              : new Date(trimmed)
           }
         }
-      }),
+        if (parsedDate && isValid(parsedDate)) {
+          acc.push({
+            date: `${format(parsedDate, 'yyyy-MM-dd')} 00:00:00`,
+            type: {
+              value: (date.description || '').toLowerCase()
+            }
+          })
+        }
+        return acc
+      }, []),
       creators: this.data.creators.map((creator) => {
         const c = creator
         if (c.type === 'Person' && Object.keys(c).includes('name')) {
@@ -192,6 +209,13 @@ class FormToDats {
       extraProperties: []
     }
 
+    const contactName = (this.data.contact && this.data.contact.name) || ''
+    const contactEmail = (this.data.contact && this.data.contact.email) || ''
+    const contactValue =
+      contactName || contactEmail
+        ? [contactName, contactEmail].filter(Boolean).join(', ')
+        : ''
+
     const extraProperties = [
       {
         category: 'subjects',
@@ -265,7 +289,7 @@ class FormToDats {
         category: 'contact',
         values: [
           {
-            value: `${this.data.contact.name}, ${this.data.contact.email}`
+            value: contactValue
           }
         ]
       },

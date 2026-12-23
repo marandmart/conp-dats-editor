@@ -81,9 +81,11 @@ class DatsToForm {
         this.data.extraProperties
           ?.filter((p) => p.category === 'contact')[0]
           ?.values.map((a) => {
-            const split = a.value.split(', ')
+            const raw = String(a?.value || '')
+            const split = raw.split(', ')
             const contact = {
-              name: split[0]
+              name: split.length === 1 && split[0].includes('@') ? '' : split[0] || '',
+              email: ''
             }
             split.forEach((v) => {
               if (v.includes('@')) {
@@ -91,7 +93,7 @@ class DatsToForm {
               }
             })
             return contact
-          })[0] || '',
+          })[0] || { name: '', email: '' },
       description: this.data.description || '',
       types: this.data.types?.map((a) => a?.information?.value) || [],
       version: this.data.version || '',
@@ -103,7 +105,7 @@ class DatsToForm {
         units: this.data.distributions?.[0]?.unit?.value?.toUpperCase() || ''
       },
       access: {
-        landingPage: this.data.distributions?.[0]?.access?.landingPage || 'N/A',
+        landingPage: this.data.distributions?.[0]?.access?.landingPage || '',
         authorization:
           this.data.distributions?.[0]?.access?.authorizations?.[0]?.value ||
           'public'
@@ -177,8 +179,8 @@ class DatsToForm {
           .map((val) => val.value)[0] || '',
       dates:
         this.data.dates?.map((dateVal) => ({
-          date: dateVal.date,
-          description: dateVal.type.value
+          date: dateVal?.date || '',
+          description: dateVal?.type?.value || ''
         })) || [],
       citations: [],
       producedBy: '',
@@ -249,17 +251,28 @@ class DatsToForm {
       // "2019-04-30" is a calendar date: read it in local time. new Date()
       // reads it as midnight UTC, i.e. 29 April anywhere west of Greenwich,
       // and every date shifted back a day each time a record was saved.
-      const s = String(date.date || '')
-      const local = /^\d{4}-\d{2}-\d{2}/.test(s) ? parseISO(s.slice(0, 10)) : new Date(s)
-      return Object.assign(date, { date: local })
+      if (!date || !date.date) {
+        return Object.assign(date || {}, { date: null })
+      }
+      const s = String(date.date).trim()
+      if (!s) {
+        return Object.assign(date, { date: null })
+      }
+      const local = /^\d{4}-\d{2}-\d{2}/.test(s)
+        ? parseISO(s.slice(0, 10))
+        : new Date(s)
+      return Object.assign(date, {
+        date: isNaN(local.getTime()) ? null : local
+      })
     })
 
     json.primaryPublications = json.primaryPublications.map((pp) => {
       return Object.assign(pp, {
         dates: (pp?.dates || []).map((date) => {
-          // return Object.assign(date, { date: new Date(date.date) })
-          // return Object.assign(date, { date: date.date }); 
-          return Object.assign(date, { date: date.date.split('-')[0] });
+          const rawDate = date && date.date != null ? String(date.date) : ''
+          return Object.assign(date || {}, {
+            date: rawDate ? rawDate.split('-')[0] : ''
+          })
         })
       })
     })

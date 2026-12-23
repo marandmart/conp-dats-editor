@@ -155,7 +155,11 @@ function FormChangeObserver({ onChange, datsGetterRef, debounceMs = 1500 }) {
     }
     const timer = setTimeout(() => {
       if (onChangeRef.current) {
-        onChangeRef.current(toDatsJson(values))
+        try {
+          onChangeRef.current(toDatsJson(values))
+        } catch (err) {
+          console.error('Failed to serialize DATS on change:', err)
+        }
       }
     }, debounceMs)
     return () => clearTimeout(timer)
@@ -240,11 +244,13 @@ export function DatsEditorForm(props) {
     initialDats,
     initialReadme,
     onChange,
+    onBlur,
     onSaveDraft,
     onPublish,
     onReadmeChange,
     disableCssBaseline = false,
     hideSaveDraftButton = false,
+    hideUploader = false,
     datsGetterRef
   } = props
   const classes = useStyles()
@@ -252,6 +258,45 @@ export function DatsEditorForm(props) {
   const [dats, setDats] = React.useState()
   const [valuesState, setValuesState] = React.useState(defaultDatsValues)
   const [isExperiment, setIsExperiment] = React.useState(false)
+  const latestValuesRef = React.useRef(valuesState)
+  const onBlurRef = React.useRef(onBlur)
+  const blurTimerRef = React.useRef(null)
+  const initialValues = React.useMemo(
+    () => ({ ...valuesState, isExperiment }),
+    [valuesState, isExperiment]
+  )
+
+  React.useEffect(() => {
+    onBlurRef.current = onBlur
+  }, [onBlur])
+
+  React.useEffect(() => {
+    return () => {
+      if (blurTimerRef.current) {
+        clearTimeout(blurTimerRef.current)
+      }
+    }
+  }, [])
+
+  const handleFormBlur = () => {
+    if (!onBlurRef.current) {
+      return
+    }
+    if (blurTimerRef.current) {
+      clearTimeout(blurTimerRef.current)
+    }
+    blurTimerRef.current = setTimeout(() => {
+      blurTimerRef.current = null
+      if (!onBlurRef.current) {
+        return
+      }
+      try {
+        onBlurRef.current(toDatsJson(latestValuesRef.current))
+      } catch (err) {
+        console.error('Failed to serialize DATS on blur:', err)
+      }
+    }, 0)
+  }
   const steps = isExperiment ? experimentSteps : datasetSteps
   const postDatsSteps = isExperiment ? 2 : 2
   const [nextClicked, setNextClicked] = React.useState(false);
@@ -583,7 +628,7 @@ export function DatsEditorForm(props) {
           </Stepper>
           <Formik
             enableReinitialize
-            initialValues={{ ...valuesState, isExperiment: isExperiment }}
+            initialValues={initialValues}
             onSubmit={(data, { setSubmitting }) => {
               setSubmitting(true)
               const datsJson = toDatsJson(data)
@@ -600,9 +645,10 @@ export function DatsEditorForm(props) {
             validationSchema={validationSchema || defaultDatsValidationSchema}
             context={{ isExperiment: isExperiment }} 
           >
-            {({ values, errors, touched, isSubmitting, handleReset, setFieldTouched }) => (
-              
-              <Form>
+            {({ values, errors, touched, isSubmitting, handleReset, setFieldTouched }) => {
+              latestValuesRef.current = values
+              return (
+              <Form onBlur={onBlur ? handleFormBlur : undefined}>
                 {(onChange || datsGetterRef) && (
                   <FormChangeObserver
                     datsGetterRef={datsGetterRef}
@@ -611,9 +657,11 @@ export function DatsEditorForm(props) {
                 )}
                 {shouldShowUploader(activeStep) ? (
                   <React.Fragment>
-                    <div className={classes.section}>
-                      <DatsUploader onDatsReceived={onDatsReceived} />
-                    </div>
+                    {!hideUploader && (
+                      <div className={classes.section}>
+                        <DatsUploader onDatsReceived={onDatsReceived} />
+                      </div>
+                    )}
 
                     {/* <Grid
                       alignItems='center'
@@ -768,7 +816,8 @@ export function DatsEditorForm(props) {
                   formEmpty={formEmpty}
                 />
               </Form>
-            )}
+              )
+            }}
           </Formik>
         </Paper>
       </div>
