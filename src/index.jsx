@@ -129,13 +129,25 @@ function toDatsJson(values) {
   return new FormToDats(cloneValues(values)).getJson()
 }
 
-function FormChangeObserver({ onChange, debounceMs = 1500 }) {
+function FormChangeObserver({ onChange, datsGetterRef, debounceMs = 1500 }) {
   const { values, dirty } = useFormikContext()
   const onChangeRef = React.useRef(onChange)
+  const valuesRef = React.useRef(values)
+  valuesRef.current = values
 
   React.useEffect(() => {
     onChangeRef.current = onChange
   }, [onChange])
+
+  React.useEffect(() => {
+    if (!datsGetterRef) {
+      return undefined
+    }
+    datsGetterRef.current = () => toDatsJson(valuesRef.current)
+    return () => {
+      datsGetterRef.current = null
+    }
+  }, [datsGetterRef])
 
   React.useEffect(() => {
     if (!onChangeRef.current || !dirty) {
@@ -231,7 +243,9 @@ export function DatsEditorForm(props) {
     onSaveDraft,
     onPublish,
     onReadmeChange,
-    disableCssBaseline = false
+    disableCssBaseline = false,
+    hideSaveDraftButton = false,
+    datsGetterRef
   } = props
   const classes = useStyles()
   const [activeStep, setActiveStep] = React.useState(initialActiveStep || 0)
@@ -589,7 +603,12 @@ export function DatsEditorForm(props) {
             {({ values, errors, touched, isSubmitting, handleReset, setFieldTouched }) => (
               
               <Form>
-                {onChange && <FormChangeObserver onChange={onChange} />}
+                {(onChange || datsGetterRef) && (
+                  <FormChangeObserver
+                    datsGetterRef={datsGetterRef}
+                    onChange={onChange}
+                  />
+                )}
                 {shouldShowUploader(activeStep) ? (
                   <React.Fragment>
                     <div className={classes.section}>
@@ -650,7 +669,8 @@ export function DatsEditorForm(props) {
                 )}
 
                 <div className={classes.buttons}>
-                {(activeStep < 3 || (isExperiment && activeStep < 4))  && (
+                {!hideSaveDraftButton &&
+                  (activeStep < 3 || (isExperiment && activeStep < 4)) && (
                   <Button
                     className={classes.button}
                     style={{ marginRight: 'auto' }}

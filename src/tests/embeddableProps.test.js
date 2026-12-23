@@ -221,4 +221,45 @@ describe('DatsEditorForm embeddable props', () => {
     fireEvent.change(editor, { target: { value: '# Updated README' } })
     expect(onReadmeChange).toHaveBeenCalledWith('# Updated README')
   })
+
+  it('hides Save a draft button when hideSaveDraftButton is true and shows it by default', () => {
+    const { unmount } = render(
+      <DatsEditorForm validationSchema={defaultSchema} />
+    )
+    expect(screen.getByText('Save a draft')).toBeInTheDocument()
+    unmount()
+
+    render(
+      <DatsEditorForm hideSaveDraftButton validationSchema={defaultSchema} />
+    )
+    expect(screen.queryByText('Save a draft')).toBeNull()
+  })
+
+  it('exposes latest converted DATS JSON immediately via datsGetterRef without waiting for debounce', async () => {
+    jest.useFakeTimers()
+    const onChange = jest.fn()
+    const datsGetterRef = React.createRef()
+
+    const { unmount } = render(
+      <DatsEditorForm
+        datsGetterRef={datsGetterRef}
+        onChange={onChange}
+        validationSchema={defaultSchema}
+      />
+    )
+
+    const titleInput = screen.getByTestId('title')
+    await act(async () => {
+      fireEvent.change(titleInput, { target: { value: 'Immediate Sync Title' } })
+    })
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(typeof datsGetterRef.current).toBe('function')
+    expect(datsGetterRef.current()).toEqual(
+      expect.objectContaining({ title: 'Immediate Sync Title' })
+    )
+
+    unmount()
+    expect(datsGetterRef.current).toBeNull()
+  })
 })
