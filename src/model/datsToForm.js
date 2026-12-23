@@ -67,19 +67,19 @@ class DatsToForm {
     const json = {
       title: this.data.title || '',
       creators:
-        this.data.creators.map((a) => {
+        this.data.creators?.map((a) => {
           return {
             ...a,
             type: Object.keys(a).includes('fullName')
               ? 'Person'
               : 'Organization',
-            role: a.roles?.[0].value || '',
-            orcid: a.extraProperties?.[0].values?.[0].value
+            role: a.roles?.[0]?.value || '',
+            orcid: a.extraProperties?.[0]?.values?.[0]?.value
           }
         }) || [],
       contact:
         this.data.extraProperties
-          .filter((p) => p.category === 'contact')[0]
+          ?.filter((p) => p.category === 'contact')[0]
           ?.values.map((a) => {
             const split = a.value.split(', ')
             const contact = {
@@ -93,19 +93,19 @@ class DatsToForm {
             return contact
           })[0] || '',
       description: this.data.description || '',
-      types: this.data.types.map((a) => a?.information?.value) || [],
+      types: this.data.types?.map((a) => a?.information?.value) || [],
       version: this.data.version || '',
-      licenses: this.data.licenses.map((a) => a?.name) || [],
+      licenses: this.data.licenses?.map((a) => a?.name) || [],
       keywords: this.data.keywords?.map((a) => a?.value) || [],
-      formats: this.data.distributions[0]?.formats || [],
+      formats: this.data.distributions?.[0]?.formats || [],
       size: {
-        value: this.data.distributions[0]?.size || '',
-        units: this.data.distributions[0]?.unit?.value.toUpperCase() || ''
+        value: this.data.distributions?.[0]?.size || '',
+        units: this.data.distributions?.[0]?.unit?.value?.toUpperCase() || ''
       },
       access: {
-        landingPage: this.data.distributions[0]?.access?.landingPage || 'N/A',
+        landingPage: this.data.distributions?.[0]?.access?.landingPage || 'N/A',
         authorization:
-          this.data.distributions[0]?.access?.authorizations?.[0]?.value ||
+          this.data.distributions?.[0]?.access?.authorizations?.[0]?.value ||
           'public'
       },
       privacy: this.data.privacy || '',
@@ -172,7 +172,7 @@ class DatsToForm {
           ?.values.map((a) => a.value)[0] || '',
       registrationPageURL: 
         this.data.extraProperties
-          .filter((prop) => prop.category === 'registrationPage')
+          ?.filter((prop) => prop.category === 'registrationPage')
           .flatMap((prop) => prop.values)
           .map((val) => val.value)[0] || '',
       dates:
@@ -188,14 +188,14 @@ class DatsToForm {
             ...a,
             type:
               Object.keys(a).includes('identifier') &&
-              a.identifier.identifier.match(/taxonomy/)
+              a.identifier?.identifier?.match(/taxonomy/)
                 ? 'Species'
                 : 'Other Entity',
             name: a.name
           }
         }) || [],
       hasPart: '',
-      acknowledges: this.data.acknowledges?.[0].funders || [],
+      acknowledges: this.data.acknowledges?.[0]?.funders || [],
       refinement: '',
       aggregation: this.data.aggregation || '',
       spatialCoverage: this.data.spatialCoverage || [],

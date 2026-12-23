@@ -138,12 +138,36 @@ ${values.description}
 /* eslint react/forbid-component-props: "off" */
 
 export function ReadmeEditor(props) {
-  const { readmeStart, wrapperClass, buttonClass } = props
-  const [readme, setReadme] = React.useState(readmeStart)
+  const {
+    readmeStart,
+    initialReadme,
+    onReadmeChange,
+    wrapperClass,
+    buttonClass
+  } = props
+  const [readme, setReadme] = React.useState(
+    initialReadme !== undefined && initialReadme !== null
+      ? initialReadme
+      : readmeStart
+  )
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  useEffect(() => {
+    if (initialReadme !== undefined && initialReadme !== null) {
+      setReadme(initialReadme)
+    }
+  }, [initialReadme])
+
+  const handleReadmeChange = (value) => {
+    const nextValue = value !== undefined && value !== null ? value : ''
+    setReadme(nextValue)
+    if (onReadmeChange) {
+      onReadmeChange(nextValue)
+    }
+  }
 
   function downloadReadme() {
     const element = document.createElement('a')
@@ -174,7 +198,7 @@ export function ReadmeEditor(props) {
       <div style={{ height: '400px' }}>
         <MDEditor
           height="400px"
-          onChange={setReadme}
+          onChange={handleReadmeChange}
           style={editorStyle} 
           previewOptions={{ rehypePlugins: [[rehypeSanitize]], style: markdownPreviewStyle, }}
           value={readme}

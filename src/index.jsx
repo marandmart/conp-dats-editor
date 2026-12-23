@@ -1,7 +1,7 @@
 /* eslint max-lines: "off" */
 
 import React from 'react'
-import { Formik, Form } from 'formik'
+import { Formik, Form, useFormikContext } from 'formik'
 import {
   Grid,
   Stepper,
@@ -53,6 +53,12 @@ const useStyles = makeStyles((theme) => ({
       marginRight: 'auto'
     }
   },
+  layoutEmbedded: {
+    width: '100%',
+    maxWidth: 1140,
+    marginLeft: 'auto',
+    marginRight: 'auto'
+  },
   paper: {
     marginTop: theme.spacing(3),
     marginBottom: theme.spacing(3),
@@ -102,7 +108,59 @@ const experimentSteps = [
   'Readme Editor'
 ]
 
-function renderStep(step, classes, values, dats, isExperiment, nextClicked) {
+function cloneValues(value) {
+  if (value instanceof Date) {
+    return new Date(value.getTime())
+  }
+  if (Array.isArray(value)) {
+    return value.map(cloneValues)
+  }
+  if (value && typeof value === 'object') {
+    const copy = {}
+    Object.keys(value).forEach((key) => {
+      copy[key] = cloneValues(value[key])
+    })
+    return copy
+  }
+  return value
+}
+
+function toDatsJson(values) {
+  return new FormToDats(cloneValues(values)).getJson()
+}
+
+function FormChangeObserver({ onChange, debounceMs = 1500 }) {
+  const { values, dirty } = useFormikContext()
+  const onChangeRef = React.useRef(onChange)
+
+  React.useEffect(() => {
+    onChangeRef.current = onChange
+  }, [onChange])
+
+  React.useEffect(() => {
+    if (!onChangeRef.current || !dirty) {
+      return undefined
+    }
+    const timer = setTimeout(() => {
+      if (onChangeRef.current) {
+        onChangeRef.current(toDatsJson(values))
+      }
+    }, debounceMs)
+    return () => clearTimeout(timer)
+  }, [values, dirty, debounceMs])
+
+  return null
+}
+
+function renderStep(
+  step,
+  classes,
+  values,
+  dats,
+  isExperiment,
+  nextClicked,
+  { initialReadme, onReadmeChange, onPublish } = {}
+) {
   switch (step) {
     case experimentSteps[0]:
       return (
@@ -143,6 +201,7 @@ function renderStep(step, classes, values, dats, isExperiment, nextClicked) {
           classes={classes}
           dats={dats}
           isExperiment={isExperiment}
+          onPublish={onPublish}
           values={values}
         />
       )
@@ -150,6 +209,8 @@ function renderStep(step, classes, values, dats, isExperiment, nextClicked) {
       return (
         <ReadmeEditor
           buttonClass={classes.button}
+          initialReadme={initialReadme}
+          onReadmeChange={onReadmeChange}
           readmeStart={genDefaultReadme(values)}
           wrapperClass={classes.wrapper}
         />
@@ -161,7 +222,17 @@ function renderStep(step, classes, values, dats, isExperiment, nextClicked) {
 
 /* eslint max-statements: "off" */
 export function DatsEditorForm(props) {
-  const { validationSchema, initialActiveStep } = props
+  const {
+    validationSchema,
+    initialActiveStep,
+    initialDats,
+    initialReadme,
+    onChange,
+    onSaveDraft,
+    onPublish,
+    onReadmeChange,
+    disableCssBaseline = false
+  } = props
   const classes = useStyles()
   const [activeStep, setActiveStep] = React.useState(initialActiveStep || 0)
   const [dats, setDats] = React.useState()
@@ -183,7 +254,7 @@ export function DatsEditorForm(props) {
     activeStep <= steps.length - (postDatsSteps + 1)
 
   const onDatsReceived = (json) => {
-    const formData = new DatsToForm(json).getJson()
+    const formData = new DatsToForm(cloneValues(json)).getJson()
     //console.log('formData', formData)
     setValuesState(formData)
     if(formData.experimentsLanguages.length > 0){
@@ -193,6 +264,12 @@ export function DatsEditorForm(props) {
       setIsExperiment(false)
     }
   }
+
+  React.useEffect(() => {
+    if (initialDats && Object.keys(initialDats).length > 0) {
+      onDatsReceived(initialDats)
+    }
+  }, [initialDats])
 
   const handleRadioChange = (event) => {
     setIsExperiment(event.target.value === 'experiment')
@@ -440,12 +517,12 @@ export function DatsEditorForm(props) {
   }
 
   const downloadDats = (formData) => {
-    if (!valuesState || Object.keys(valuesState).length === 0) {
-      alert('No data available to download.');
-      return;
+    if (!formData || Object.keys(formData).length === 0) {
+      alert('No data available to download.')
+      return
     }
     //console.log(formData)
-    const datsJson = new FormToDats(formData).getJson();
+    const datsJson = toDatsJson(formData)
     const element = document.createElement('a')
     const file = new Blob([JSON.stringify(datsJson, null, 2)], {
       type: 'text/plain'
@@ -457,6 +534,15 @@ export function DatsEditorForm(props) {
     document.body.removeChild(element)
   }
 
+  const handleSaveDraft = (values) => {
+    if (onSaveDraft) {
+      const datsJson = toDatsJson(values)
+      onSaveDraft(datsJson)
+    } else {
+      downloadDats(values)
+    }
+  }
+
   /* eslint react/jsx-newline: "off" */
   /* eslint react/jsx-max-depth: "off" */
   /* eslint react/forbid-component-props: "off" */
@@ -464,9 +550,11 @@ export function DatsEditorForm(props) {
   /* eslint no-nested-ternary: "off" */
   return (
     <React.Fragment>
-      <CssBaseline />
+      {!disableCssBaseline && <CssBaseline />}
 
-      <div className={classes.layout}>
+      <div
+        className={disableCssBaseline ? classes.layoutEmbedded : classes.layout}
+      >
         <Paper className={classes.paper}>
           <Typography align='center' component='h1' variant='h4'>
             Metadata Editor
@@ -484,9 +572,12 @@ export function DatsEditorForm(props) {
             initialValues={{ ...valuesState, isExperiment: isExperiment }}
             onSubmit={(data, { setSubmitting }) => {
               setSubmitting(true)
-              const datsJson = new FormToDats(data)
+              const datsJson = toDatsJson(data)
               // console.log('datsJson', datsJson)
-              setDats(datsJson.getJson())
+              setDats(datsJson)
+              if (onSaveDraft) {
+                onSaveDraft(datsJson)
+              }
               setActiveStep(activeStep + 1)
               setSubmitting(false)
             }}
@@ -498,6 +589,7 @@ export function DatsEditorForm(props) {
             {({ values, errors, touched, isSubmitting, handleReset, setFieldTouched }) => (
               
               <Form>
+                {onChange && <FormChangeObserver onChange={onChange} />}
                 {shouldShowUploader(activeStep) ? (
                   <React.Fragment>
                     <div className={classes.section}>
@@ -546,7 +638,15 @@ export function DatsEditorForm(props) {
                   values,
                   dats,
                   isExperiment,
-                  nextClicked
+                  nextClicked,
+                  {
+                    initialReadme,
+                    onReadmeChange,
+                    onPublish: onPublish
+                      ? (resolvedDats) =>
+                          onPublish(resolvedDats || toDatsJson(values))
+                      : undefined
+                  }
                 )}
 
                 <div className={classes.buttons}>
@@ -554,7 +654,7 @@ export function DatsEditorForm(props) {
                   <Button
                     className={classes.button}
                     style={{ marginRight: 'auto' }}
-                    onClick={() => downloadDats(values)}
+                    onClick={() => handleSaveDraft(values)}
                     variant="outlined"
                   >
                     Save a draft
@@ -583,6 +683,17 @@ export function DatsEditorForm(props) {
                       {shouldShowNextButton(activeStep) ? 'Back' : 'Edit'}
                     </Button>
                   )}
+
+                  {!shouldShowNextButton(activeStep) && onPublish ? (
+                    <Button
+                      className={classes.button}
+                      color='primary'
+                      onClick={() => onPublish(dats || toDatsJson(values))}
+                      variant='contained'
+                    >
+                      Publish
+                    </Button>
+                  ) : null}
 
                   <div className={classes.wrapper}>
                     {isLastStep(activeStep) ? (

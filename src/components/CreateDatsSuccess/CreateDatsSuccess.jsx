@@ -2,7 +2,7 @@ import React, { useEffect } from 'react'
 import { Button, Typography, Box } from '@material-ui/core'
 
 function CreateDatsSuccess(props) {
-  const { dats, classes } = props
+  const { dats, classes, onPublish } = props
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -35,7 +35,7 @@ function CreateDatsSuccess(props) {
       </Box>
 
       <div className={classes.wrapper}>
-        <Box paddingBottom={5}> 
+        <Box paddingBottom={5}>
           <Button
             className={classes.button}
             color='primary'
@@ -44,6 +44,16 @@ function CreateDatsSuccess(props) {
           >
             Download
           </Button>
+          {onPublish && (
+            <Button
+              className={classes.button}
+              color='primary'
+              onClick={() => onPublish(dats)}
+              variant='contained'
+            >
+              Publish
+            </Button>
+          )}
         </Box>
       </div>
 
