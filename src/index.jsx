@@ -1,7 +1,7 @@
 /* eslint max-lines: "off" */
 
 import React from 'react'
-import { Formik, Form } from 'formik'
+import { Formik, Form, useFormikContext } from 'formik'
 import {
   Grid,
   Stepper,
@@ -129,6 +129,63 @@ function toDatsJson(values) {
   return new FormToDats(cloneValues(values)).getJson()
 }
 
+function FormStatusObserver({
+  activeStep,
+  totalSteps,
+  isConfirmed,
+  hasReachedFinalStep,
+  onFormStatusChange,
+  onValuesEditedAfterConfirm
+}) {
+  const { errors, values } = useFormikContext()
+  const onFormStatusChangeRef = React.useRef(onFormStatusChange)
+  const confirmedValuesRef = React.useRef(null)
+  const isValid = Object.keys(errors).length === 0
+  const isReadyToPublish = isConfirmed && hasReachedFinalStep && isValid
+
+  React.useEffect(() => {
+    onFormStatusChangeRef.current = onFormStatusChange
+  }, [onFormStatusChange])
+
+  React.useEffect(() => {
+    if (isConfirmed) {
+      if (confirmedValuesRef.current === null) {
+        confirmedValuesRef.current = values
+      } else if (confirmedValuesRef.current !== values) {
+        confirmedValuesRef.current = null
+        if (onValuesEditedAfterConfirm) {
+          onValuesEditedAfterConfirm()
+        }
+      }
+    } else {
+      confirmedValuesRef.current = null
+    }
+  }, [isConfirmed, values, onValuesEditedAfterConfirm])
+
+  React.useEffect(() => {
+    if (!onFormStatusChangeRef.current) {
+      return
+    }
+    onFormStatusChangeRef.current({
+      activeStep,
+      totalSteps,
+      isConfirmed,
+      isValid,
+      hasReachedFinalStep,
+      isReadyToPublish
+    })
+  }, [
+    activeStep,
+    totalSteps,
+    isConfirmed,
+    isValid,
+    hasReachedFinalStep,
+    isReadyToPublish
+  ])
+
+  return null
+}
+
 function renderStep(
   step,
   classes,
@@ -208,6 +265,7 @@ export function DatsEditorForm(props) {
     onSaveDraft,
     onPublish,
     onReadmeChange,
+    onFormStatusChange,
     disableCssBaseline = false,
     hideSaveDraftButton = false,
     hideUploader = false,
@@ -218,6 +276,7 @@ export function DatsEditorForm(props) {
   const [dats, setDats] = React.useState()
   const [valuesState, setValuesState] = React.useState(defaultDatsValues)
   const [isExperiment, setIsExperiment] = React.useState(false)
+  const [isConfirmed, setIsConfirmed] = React.useState(false)
   const latestValuesRef = React.useRef(valuesState)
   const onBlurRef = React.useRef(onBlur)
   const blurTimerRef = React.useRef(null)
@@ -225,6 +284,9 @@ export function DatsEditorForm(props) {
     () => ({ ...valuesState, isExperiment }),
     [valuesState, isExperiment]
   )
+  const handleValuesEditedAfterConfirm = React.useCallback(() => {
+    setIsConfirmed(false)
+  }, [])
 
   React.useEffect(() => {
     onBlurRef.current = onBlur
@@ -269,9 +331,16 @@ export function DatsEditorForm(props) {
   }
   const steps = isExperiment ? experimentSteps : datasetSteps
   const postDatsSteps = isExperiment ? 2 : 2
+  const hasReachedFinalStep = activeStep === steps.length - 1
   const [nextClicked, setNextClicked] = React.useState(false);
   const [validateOnChange, setValidateOnChange] = React.useState(false);
   const [formEmpty, setFormEmpty] = React.useState(false);
+
+  React.useEffect(() => {
+    if (activeStep < steps.length - postDatsSteps) {
+      setIsConfirmed(false)
+    }
+  }, [activeStep, steps.length, postDatsSteps])
 
   const isLastStep = (activeStep) =>
     activeStep === steps.length - (postDatsSteps + 1)
@@ -286,6 +355,7 @@ export function DatsEditorForm(props) {
     const formData = new DatsToForm(cloneValues(json)).getJson()
     //console.log('formData', formData)
     setValuesState(formData)
+    setIsConfirmed(false)
     if(formData.experimentsLanguages.length > 0){
       setIsExperiment(true)
     }
@@ -303,11 +373,13 @@ export function DatsEditorForm(props) {
   const handleRadioChange = (event) => {
     setIsExperiment(event.target.value === 'experiment')
     setActiveStep(0)
+    setIsConfirmed(false)
   }
 
   const toggleIsExperiment = () => {
     setIsExperiment(!isExperiment)
     setActiveStep(0)
+    setIsConfirmed(false)
   }
 
   function cleanModifiedErrors(modifiedErrors) {
@@ -542,6 +614,7 @@ export function DatsEditorForm(props) {
   const handleClear = () => {
     setValuesState(defaultDatsValues)
     setActiveStep(0)
+    setIsConfirmed(false)
     window.scrollTo(0, 0)
   }
 
@@ -607,6 +680,7 @@ export function DatsEditorForm(props) {
               if (onSaveDraft) {
                 onSaveDraft(datsJson)
               }
+              setIsConfirmed(true)
               setActiveStep(activeStep + 1)
               setSubmitting(false)
             }}
@@ -619,6 +693,14 @@ export function DatsEditorForm(props) {
               latestValuesRef.current = values
               return (
               <Form onBlur={onBlur ? handleFormBlur : undefined}>
+                <FormStatusObserver
+                  activeStep={activeStep}
+                  hasReachedFinalStep={hasReachedFinalStep}
+                  isConfirmed={isConfirmed}
+                  onFormStatusChange={onFormStatusChange}
+                  onValuesEditedAfterConfirm={handleValuesEditedAfterConfirm}
+                  totalSteps={steps.length}
+                />
                 {shouldShowUploader(activeStep) ? (
                   <React.Fragment>
                     {!hideUploader && (

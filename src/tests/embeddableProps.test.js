@@ -1,4 +1,5 @@
 import React from 'react'
+import * as yup from 'yup'
 import {
   act,
   cleanup,
@@ -331,5 +332,216 @@ describe('partial-draft FormToDats and DatsToForm round-trip', () => {
       { date: '' },
       { date: '2023' }
     ])
+  })
+})
+
+describe('DatsEditorForm onFormStatusChange', () => {
+  const simpleSchema = yup.object({
+    title: yup.string().required('title is required')
+  })
+
+  beforeEach(() => {
+    window.scrollTo = jest.fn()
+  })
+
+  afterEach(() => {
+    cleanup()
+    jest.restoreAllMocks()
+  })
+
+  it('reports isReadyToPublish as false on initial render and intermediate steps, and true only after confirming and reaching the final step', async () => {
+    const onFormStatusChange = jest.fn()
+
+    render(
+      <DatsEditorForm
+        initialActiveStep={2}
+        initialDats={sampleDats}
+        onFormStatusChange={onFormStatusChange}
+        validationSchema={simpleSchema}
+      />
+    )
+
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith({
+        activeStep: 2,
+        totalSteps: 5,
+        isConfirmed: false,
+        isValid: true,
+        hasReachedFinalStep: false,
+        isReadyToPublish: false
+      })
+    })
+
+    // Confirm on step 2 advances to step 3 (Review & Download): confirmed, but not yet on final step
+    fireEvent.click(screen.getByText('Confirm'))
+
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith({
+        activeStep: 3,
+        totalSteps: 5,
+        isConfirmed: true,
+        isValid: true,
+        hasReachedFinalStep: false,
+        isReadyToPublish: false
+      })
+    })
+
+    // Next on step 3 advances to step 4 (Readme Editor): now ready to publish
+    fireEvent.click(screen.getByText('Next'))
+
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith({
+        activeStep: 4,
+        totalSteps: 5,
+        isConfirmed: true,
+        isValid: true,
+        hasReachedFinalStep: true,
+        isReadyToPublish: true
+      })
+    })
+  })
+
+  it('keeps isReadyToPublish false when confirming an invalid form or jumping to the final step unconfirmed', async () => {
+    const onFormStatusChange = jest.fn()
+
+    const { unmount } = render(
+      <DatsEditorForm
+        initialActiveStep={2}
+        onFormStatusChange={onFormStatusChange}
+        validationSchema={simpleSchema}
+      />
+    )
+
+    fireEvent.click(screen.getByText('Confirm'))
+
+    await waitFor(() => {
+      const lastStatus =
+        onFormStatusChange.mock.calls[
+          onFormStatusChange.mock.calls.length - 1
+        ][0]
+      expect(lastStatus.isConfirmed).toBe(false)
+      expect(lastStatus.isValid).toBe(false)
+      expect(lastStatus.isReadyToPublish).toBe(false)
+    })
+    unmount()
+
+    onFormStatusChange.mockClear()
+    render(
+      <DatsEditorForm
+        initialActiveStep={4}
+        initialDats={sampleDats}
+        onFormStatusChange={onFormStatusChange}
+        validationSchema={simpleSchema}
+      />
+    )
+
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith({
+        activeStep: 4,
+        totalSteps: 5,
+        isConfirmed: false,
+        isValid: true,
+        hasReachedFinalStep: true,
+        isReadyToPublish: false
+      })
+    })
+  })
+
+  it('resets isReadyToPublish to false on Edit/Back, Start a new record (Clear), and Dataset/Experiment switch', async () => {
+    const onFormStatusChange = jest.fn()
+
+    render(
+      <DatsEditorForm
+        initialActiveStep={2}
+        initialDats={sampleDats}
+        onFormStatusChange={onFormStatusChange}
+        validationSchema={simpleSchema}
+      />
+    )
+
+    // Confirm -> step 3 -> Next -> step 4 (isReadyToPublish: true)
+    fireEvent.click(screen.getByText('Confirm'))
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ activeStep: 3, isConfirmed: true })
+      )
+    })
+
+    fireEvent.click(screen.getByText('Next'))
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          activeStep: 4,
+          isConfirmed: true,
+          hasReachedFinalStep: true,
+          isReadyToPublish: true
+        })
+      )
+    })
+
+    // Click Edit -> step 3: isReadyToPublish resets to false
+    fireEvent.click(screen.getByText('Edit'))
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          activeStep: 3,
+          hasReachedFinalStep: false,
+          isReadyToPublish: false
+        })
+      )
+    })
+
+    // Click Back -> step 2 (editable form step): isConfirmed resets to false
+    fireEvent.click(screen.getByText('Back'))
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          activeStep: 2,
+          isConfirmed: false,
+          hasReachedFinalStep: false,
+          isReadyToPublish: false
+        })
+      )
+    })
+
+    // Re-confirm -> step 3 -> Next -> step 4, then click Start a new record (handleClear)
+    fireEvent.click(screen.getByText('Confirm'))
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ activeStep: 3, isConfirmed: true })
+      )
+    })
+    fireEvent.click(screen.getByText('Next'))
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ activeStep: 4, isReadyToPublish: true })
+      )
+    })
+
+    fireEvent.click(screen.getByText('Start a new record'))
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          activeStep: 0,
+          isConfirmed: false,
+          hasReachedFinalStep: false,
+          isReadyToPublish: false
+        })
+      )
+    })
+
+    // Switch Dataset -> Experiment via radio group
+    fireEvent.click(screen.getByLabelText('Experiment'))
+    await waitFor(() => {
+      expect(onFormStatusChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          activeStep: 0,
+          totalSteps: 6,
+          isConfirmed: false,
+          hasReachedFinalStep: false,
+          isReadyToPublish: false
+        })
+      )
+    })
   })
 })
