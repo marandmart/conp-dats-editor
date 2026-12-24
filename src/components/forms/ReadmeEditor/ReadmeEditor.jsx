@@ -140,34 +140,37 @@ ${values.description}
 export function ReadmeEditor(props) {
   const {
     readmeStart,
+    // --- LORIS MODS ---
     initialReadme,
     onReadmeChange,
+    // --- END LORIS MODS ---
     wrapperClass,
     buttonClass
   } = props
+  const hasInitialReadme = initialReadme !== undefined && initialReadme !== null
   const [readme, setReadme] = React.useState(
-    initialReadme !== undefined && initialReadme !== null
-      ? initialReadme
-      : readmeStart
+    hasInitialReadme ? initialReadme : readmeStart
   )
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
+  // --- LORIS MODS ---
   useEffect(() => {
-    if (initialReadme !== undefined && initialReadme !== null) {
+    if (hasInitialReadme) {
       setReadme(initialReadme)
     }
-  }, [initialReadme])
+  }, [hasInitialReadme, initialReadme])
 
   const handleReadmeChange = (value) => {
-    const nextValue = value !== undefined && value !== null ? value : ''
+    const nextValue = value != null ? value : ''
     setReadme(nextValue)
     if (onReadmeChange) {
       onReadmeChange(nextValue)
     }
   }
+  // --- END LORIS MODS ---
 
   function downloadReadme() {
     const element = document.createElement('a')

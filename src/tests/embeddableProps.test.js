@@ -48,7 +48,6 @@ describe('DatsEditorForm embeddable props', () => {
   })
 
   afterEach(() => {
-    jest.useRealTimers()
     cleanup()
     jest.restoreAllMocks()
   })

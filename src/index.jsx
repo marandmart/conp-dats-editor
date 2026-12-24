@@ -1,7 +1,7 @@
 /* eslint max-lines: "off" */
 
 import React from 'react'
-import { Formik, Form, useFormikContext } from 'formik'
+import { Formik, Form } from 'formik'
 import {
   Grid,
   Stepper,
@@ -38,6 +38,15 @@ import {
   defaultDatsValidationSchema,
   defaultDatsValues
 } from './model/datsSpec'
+// --- LORIS MODS ---
+import {
+  cloneFormValues,
+  toDatsJson,
+  useInitialDats,
+  useHostIntegration,
+  FormStatusObserver
+} from './loris/hostBridge'
+// --- END LORIS MODS ---
 
 const useStyles = makeStyles((theme) => ({
   appBar: {
@@ -53,12 +62,14 @@ const useStyles = makeStyles((theme) => ({
       marginRight: 'auto'
     }
   },
+  // --- LORIS MODS ---
   layoutEmbedded: {
     width: '100%',
     maxWidth: 1140,
     marginLeft: 'auto',
     marginRight: 'auto'
   },
+  // --- END LORIS MODS ---
   paper: {
     marginTop: theme.spacing(3),
     marginBottom: theme.spacing(3),
@@ -107,84 +118,6 @@ const experimentSteps = [
   datasetSteps[3],
   'Readme Editor'
 ]
-
-function cloneValues(value) {
-  if (value instanceof Date) {
-    return new Date(value.getTime())
-  }
-  if (Array.isArray(value)) {
-    return value.map(cloneValues)
-  }
-  if (value && typeof value === 'object') {
-    const copy = {}
-    Object.keys(value).forEach((key) => {
-      copy[key] = cloneValues(value[key])
-    })
-    return copy
-  }
-  return value
-}
-
-function toDatsJson(values) {
-  return new FormToDats(cloneValues(values)).getJson()
-}
-
-function FormStatusObserver({
-  activeStep,
-  totalSteps,
-  isConfirmed,
-  hasReachedFinalStep,
-  onFormStatusChange,
-  onValuesEditedAfterConfirm
-}) {
-  const { errors, values } = useFormikContext()
-  const onFormStatusChangeRef = React.useRef(onFormStatusChange)
-  const confirmedValuesRef = React.useRef(null)
-  const isValid = Object.keys(errors).length === 0
-  const isReadyToPublish = isConfirmed && hasReachedFinalStep && isValid
-
-  React.useEffect(() => {
-    onFormStatusChangeRef.current = onFormStatusChange
-  }, [onFormStatusChange])
-
-  React.useEffect(() => {
-    if (isConfirmed) {
-      if (confirmedValuesRef.current === null) {
-        confirmedValuesRef.current = values
-      } else if (confirmedValuesRef.current !== values) {
-        confirmedValuesRef.current = null
-        if (onValuesEditedAfterConfirm) {
-          onValuesEditedAfterConfirm()
-        }
-      }
-    } else {
-      confirmedValuesRef.current = null
-    }
-  }, [isConfirmed, values, onValuesEditedAfterConfirm])
-
-  React.useEffect(() => {
-    if (!onFormStatusChangeRef.current) {
-      return
-    }
-    onFormStatusChangeRef.current({
-      activeStep,
-      totalSteps,
-      isConfirmed,
-      isValid,
-      hasReachedFinalStep,
-      isReadyToPublish
-    })
-  }, [
-    activeStep,
-    totalSteps,
-    isConfirmed,
-    isValid,
-    hasReachedFinalStep,
-    isReadyToPublish
-  ])
-
-  return null
-}
 
 function renderStep(
   step,
@@ -259,6 +192,7 @@ export function DatsEditorForm(props) {
   const {
     validationSchema,
     initialActiveStep,
+    // --- LORIS MODS ---
     initialDats,
     initialReadme,
     onBlur,
@@ -270,77 +204,32 @@ export function DatsEditorForm(props) {
     hideSaveDraftButton = false,
     hideUploader = false,
     datsGetterRef
+    // --- END LORIS MODS ---
   } = props
   const classes = useStyles()
   const [activeStep, setActiveStep] = React.useState(initialActiveStep || 0)
   const [dats, setDats] = React.useState()
   const [valuesState, setValuesState] = React.useState(defaultDatsValues)
   const [isExperiment, setIsExperiment] = React.useState(false)
-  const [isConfirmed, setIsConfirmed] = React.useState(false)
-  const latestValuesRef = React.useRef(valuesState)
-  const onBlurRef = React.useRef(onBlur)
-  const blurTimerRef = React.useRef(null)
-  const initialValues = React.useMemo(
-    () => ({ ...valuesState, isExperiment }),
-    [valuesState, isExperiment]
-  )
-  const handleValuesEditedAfterConfirm = React.useCallback(() => {
-    setIsConfirmed(false)
-  }, [])
-
-  React.useEffect(() => {
-    onBlurRef.current = onBlur
-  }, [onBlur])
-
-  React.useEffect(() => {
-    if (!datsGetterRef) {
-      return undefined
-    }
-    datsGetterRef.current = () => toDatsJson(latestValuesRef.current)
-    return () => {
-      datsGetterRef.current = null
-    }
-  }, [datsGetterRef])
-
-  React.useEffect(() => {
-    return () => {
-      if (blurTimerRef.current) {
-        clearTimeout(blurTimerRef.current)
-      }
-    }
-  }, [])
-
-  const handleFormBlur = () => {
-    if (!onBlurRef.current) {
-      return
-    }
-    if (blurTimerRef.current) {
-      clearTimeout(blurTimerRef.current)
-    }
-    blurTimerRef.current = setTimeout(() => {
-      blurTimerRef.current = null
-      if (!onBlurRef.current) {
-        return
-      }
-      try {
-        onBlurRef.current(toDatsJson(latestValuesRef.current))
-      } catch (err) {
-        console.error('Failed to serialize DATS on blur:', err)
-      }
-    }, 0)
-  }
   const steps = isExperiment ? experimentSteps : datasetSteps
   const postDatsSteps = isExperiment ? 2 : 2
-  const hasReachedFinalStep = activeStep === steps.length - 1
   const [nextClicked, setNextClicked] = React.useState(false);
   const [validateOnChange, setValidateOnChange] = React.useState(false);
   const [formEmpty, setFormEmpty] = React.useState(false);
 
-  React.useEffect(() => {
-    if (activeStep < steps.length - postDatsSteps) {
-      setIsConfirmed(false)
-    }
-  }, [activeStep, steps.length, postDatsSteps])
+  // --- LORIS MODS ---
+  const host = useHostIntegration({
+    activeStep,
+    steps,
+    postDatsSteps,
+    valuesState,
+    isExperiment,
+    onBlur,
+    onSaveDraft,
+    onPublish,
+    datsGetterRef
+  })
+  // --- END LORIS MODS ---
 
   const isLastStep = (activeStep) =>
     activeStep === steps.length - (postDatsSteps + 1)
@@ -352,10 +241,10 @@ export function DatsEditorForm(props) {
     activeStep <= steps.length - (postDatsSteps + 1)
 
   const onDatsReceived = (json) => {
-    const formData = new DatsToForm(cloneValues(json)).getJson()
+    const formData = new DatsToForm(cloneFormValues(json)).getJson()
     //console.log('formData', formData)
     setValuesState(formData)
-    setIsConfirmed(false)
+    host.resetConfirmed()
     if(formData.experimentsLanguages.length > 0){
       setIsExperiment(true)
     }
@@ -364,22 +253,20 @@ export function DatsEditorForm(props) {
     }
   }
 
-  React.useEffect(() => {
-    if (initialDats && Object.keys(initialDats).length > 0) {
-      onDatsReceived(initialDats)
-    }
-  }, [initialDats])
+  // --- LORIS MODS ---
+  useInitialDats(initialDats, onDatsReceived)
+  // --- END LORIS MODS ---
 
   const handleRadioChange = (event) => {
     setIsExperiment(event.target.value === 'experiment')
     setActiveStep(0)
-    setIsConfirmed(false)
+    host.resetConfirmed()
   }
 
   const toggleIsExperiment = () => {
     setIsExperiment(!isExperiment)
     setActiveStep(0)
-    setIsConfirmed(false)
+    host.resetConfirmed()
   }
 
   function cleanModifiedErrors(modifiedErrors) {
@@ -614,7 +501,7 @@ export function DatsEditorForm(props) {
   const handleClear = () => {
     setValuesState(defaultDatsValues)
     setActiveStep(0)
-    setIsConfirmed(false)
+    host.resetConfirmed()
     window.scrollTo(0, 0)
   }
 
@@ -636,15 +523,6 @@ export function DatsEditorForm(props) {
     document.body.removeChild(element)
   }
 
-  const handleSaveDraft = (values) => {
-    if (onSaveDraft) {
-      const datsJson = toDatsJson(values)
-      onSaveDraft(datsJson)
-    } else {
-      downloadDats(values)
-    }
-  }
-
   /* eslint react/jsx-newline: "off" */
   /* eslint react/jsx-max-depth: "off" */
   /* eslint react/forbid-component-props: "off" */
@@ -652,11 +530,13 @@ export function DatsEditorForm(props) {
   /* eslint no-nested-ternary: "off" */
   return (
     <React.Fragment>
+      {/* --- LORIS MODS --- */}
       {!disableCssBaseline && <CssBaseline />}
 
       <div
         className={disableCssBaseline ? classes.layoutEmbedded : classes.layout}
       >
+      {/* --- END LORIS MODS --- */}
         <Paper className={classes.paper}>
           <Typography align='center' component='h1' variant='h4'>
             Metadata Editor
@@ -671,16 +551,13 @@ export function DatsEditorForm(props) {
           </Stepper>
           <Formik
             enableReinitialize
-            initialValues={initialValues}
+            initialValues={host.initialValues}
             onSubmit={(data, { setSubmitting }) => {
               setSubmitting(true)
               const datsJson = toDatsJson(data)
               // console.log('datsJson', datsJson)
               setDats(datsJson)
-              if (onSaveDraft) {
-                onSaveDraft(datsJson)
-              }
-              setIsConfirmed(true)
+              host.handleConfirmedSubmit(datsJson)
               setActiveStep(activeStep + 1)
               setSubmitting(false)
             }}
@@ -690,24 +567,28 @@ export function DatsEditorForm(props) {
             context={{ isExperiment: isExperiment }} 
           >
             {({ values, errors, touched, isSubmitting, handleReset, setFieldTouched }) => {
-              latestValuesRef.current = values
+              host.latestValuesRef.current = values
               return (
-              <Form onBlur={onBlur ? handleFormBlur : undefined}>
+              <Form onBlur={onBlur ? host.handleFormBlur : undefined}>
+                {/* --- LORIS MODS --- */}
                 <FormStatusObserver
                   activeStep={activeStep}
-                  hasReachedFinalStep={hasReachedFinalStep}
-                  isConfirmed={isConfirmed}
+                  hasReachedFinalStep={host.hasReachedFinalStep}
+                  isConfirmed={host.isConfirmed}
                   onFormStatusChange={onFormStatusChange}
-                  onValuesEditedAfterConfirm={handleValuesEditedAfterConfirm}
+                  onResetConfirmed={host.resetConfirmed}
                   totalSteps={steps.length}
                 />
+                {/* --- END LORIS MODS --- */}
                 {shouldShowUploader(activeStep) ? (
                   <React.Fragment>
+                    {/* --- LORIS MODS --- */}
                     {!hideUploader && (
                       <div className={classes.section}>
                         <DatsUploader onDatsReceived={onDatsReceived} />
                       </div>
                     )}
+                    {/* --- END LORIS MODS --- */}
 
                     {/* <Grid
                       alignItems='center'
@@ -752,14 +633,13 @@ export function DatsEditorForm(props) {
                   dats,
                   isExperiment,
                   nextClicked,
+                  // --- LORIS MODS ---
                   {
                     initialReadme,
                     onReadmeChange,
-                    onPublish: onPublish
-                      ? (resolvedDats) =>
-                          onPublish(resolvedDats || toDatsJson(values))
-                      : undefined
+                    onPublish: host.getPublishHandler(values, dats)
                   }
+                  // --- END LORIS MODS ---
                 )}
 
                 <div className={classes.buttons}>
@@ -768,7 +648,7 @@ export function DatsEditorForm(props) {
                   <Button
                     className={classes.button}
                     style={{ marginRight: 'auto' }}
-                    onClick={() => handleSaveDraft(values)}
+                    onClick={() => host.handleSaveDraft(values, downloadDats)}
                     variant="outlined"
                   >
                     Save a draft
@@ -798,16 +678,18 @@ export function DatsEditorForm(props) {
                     </Button>
                   )}
 
+                  {/* --- LORIS MODS --- */}
                   {!shouldShowNextButton(activeStep) && onPublish ? (
                     <Button
                       className={classes.button}
                       color='primary'
-                      onClick={() => onPublish(dats || toDatsJson(values))}
+                      onClick={() => host.getPublishHandler(values, dats)()}
                       variant='contained'
                     >
                       Publish
                     </Button>
                   ) : null}
+                  {/* --- END LORIS MODS --- */}
 
                   <div className={classes.wrapper}>
                     {isLastStep(activeStep) ? (

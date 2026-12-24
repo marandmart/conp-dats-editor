@@ -35,7 +35,7 @@ function CreateDatsSuccess(props) {
       </Box>
 
       <div className={classes.wrapper}>
-        <Box paddingBottom={5}>
+        <Box paddingBottom={5}> 
           <Button
             className={classes.button}
             color='primary'
@@ -44,6 +44,7 @@ function CreateDatsSuccess(props) {
           >
             Download
           </Button>
+          {/* --- LORIS MODS --- */}
           {onPublish && (
             <Button
               className={classes.button}
@@ -54,6 +55,7 @@ function CreateDatsSuccess(props) {
               Publish
             </Button>
           )}
+          {/* --- END LORIS MODS --- */}
         </Box>
       </div>
 

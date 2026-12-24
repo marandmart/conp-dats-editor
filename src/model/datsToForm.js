@@ -1,4 +1,11 @@
 import { parseISO } from 'date-fns'
+// --- LORIS MODS ---
+import {
+  parseContactValue,
+  parseDraftDate,
+  parsePublicationYear
+} from '../loris/draftHelpers'
+// --- END LORIS MODS ---
 
 function readExtraProperties(data, category) {
   return (
@@ -77,23 +84,15 @@ class DatsToForm {
             orcid: a.extraProperties?.[0]?.values?.[0]?.value
           }
         }) || [],
+      // --- LORIS MODS ---
       contact:
         this.data.extraProperties
           ?.filter((p) => p.category === 'contact')[0]
-          ?.values.map((a) => {
-            const raw = String(a?.value || '')
-            const split = raw.split(', ')
-            const contact = {
-              name: split.length === 1 && split[0].includes('@') ? '' : split[0] || '',
-              email: ''
-            }
-            split.forEach((v) => {
-              if (v.includes('@')) {
-                contact.email = v
-              }
-            })
-            return contact
-          })[0] || { name: '', email: '' },
+          ?.values.map((a) => parseContactValue(a?.value))[0] || {
+          name: '',
+          email: ''
+        },
+      // --- END LORIS MODS ---
       description: this.data.description || '',
       types: this.data.types?.map((a) => a?.information?.value) || [],
       version: this.data.version || '',
@@ -247,35 +246,21 @@ class DatsToForm {
       }
     }
 
-    json.dates = json.dates.map((date) => {
-      // "2019-04-30" is a calendar date: read it in local time. new Date()
-      // reads it as midnight UTC, i.e. 29 April anywhere west of Greenwich,
-      // and every date shifted back a day each time a record was saved.
-      if (!date || !date.date) {
-        return Object.assign(date || {}, { date: null })
-      }
-      const s = String(date.date).trim()
-      if (!s) {
-        return Object.assign(date, { date: null })
-      }
-      const local = /^\d{4}-\d{2}-\d{2}/.test(s)
-        ? parseISO(s.slice(0, 10))
-        : new Date(s)
-      return Object.assign(date, {
-        date: isNaN(local.getTime()) ? null : local
-      })
-    })
+    // --- LORIS MODS ---
+    json.dates = json.dates.map((date) =>
+      Object.assign(date || {}, { date: parseDraftDate(date && date.date) })
+    )
 
     json.primaryPublications = json.primaryPublications.map((pp) => {
       return Object.assign(pp, {
-        dates: (pp?.dates || []).map((date) => {
-          const rawDate = date && date.date != null ? String(date.date) : ''
-          return Object.assign(date || {}, {
-            date: rawDate ? rawDate.split('-')[0] : ''
+        dates: (pp?.dates || []).map((date) =>
+          Object.assign(date || {}, {
+            date: parsePublicationYear(date && date.date)
           })
-        })
+        )
       })
     })
+    // --- END LORIS MODS ---
     json._preserved = preservedParts(this.data)
     return json
   }
